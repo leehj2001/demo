@@ -34,3 +34,6 @@ build/
 
 ### 11주차 : 업로드한 사진은 깃에 올리지 않는다 ###
 uploads/
+
+### 5주차 : DB 계정 파일은 깃에 올리지 않는다 ###
+application-secret.properties

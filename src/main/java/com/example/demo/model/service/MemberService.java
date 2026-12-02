@@ -94,6 +94,7 @@ public class MemberService implements UserDetailsService {
         }
         Member member = memberRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("회원이 존재하지 않습니다."));
+        checkNotMe(member); // 6주차 추가 : 연습문제 ① : 본인의 권한 변경도 거부
         member.setRole(role);
         return memberRepository.save(member);
     }
@@ -115,7 +116,8 @@ public class MemberService implements UserDetailsService {
     private void checkNotMe(Member member) { // [6주차 연습문제 1] 로그인한 본인은 삭제 불가
         String loginUsername = SecurityContextHolder.getContext().getAuthentication().getName();
         if (member.getUsername().equals(loginUsername)) {
-            throw new IllegalArgumentException("자기 자신은 삭제할 수 없습니다.");
+            // throw new IllegalArgumentException("자기 자신은 삭제할 수 없습니다.");
+            throw new IllegalArgumentException("자기 자신의 권한 변경·삭제는 할 수 없습니다."); // 6주차 추가 : 변경·삭제 공용 메시지 (PDF 기대 결과와 같게)
         }
     }
 

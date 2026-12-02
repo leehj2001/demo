@@ -26,6 +26,8 @@ Spring Boot로 개인 포트폴리오 사이트를 만들고, 주차별로 DB �
 | 9주차 | 게시판 | 글 CRUD, 조회수, 내가 쓴 글 |
 | 10주차 | 게시판 고도화 | 페이징, 검색, 댓글, 회원 삭제 보호 |
 | 11주차 | 파일 업로드 · 신청 바구니 · 트랜잭션 | 모집글, 포스터 업로드, 세션 바구니, 신청 확정(@Transactional) / 추가문제 : 신청 취소, 삭제 정리 |
+| 12주차 | WebSocket 실시간 알림 | 남은 자리 실시간 갱신, 신청 알림, 커밋 뒤 전송(이벤트) / 추가문제 : 신청 취소 실시간, 댓글 알림 |
+| 13주차 | 동시성 제어 · 선착순 신청 | 신청 API, 비관적 잠금(FOR UPDATE), UNIQUE 제약 / 추가문제 : 잠그는 순서(교착 상태 방지) |
 
 ---
 
@@ -251,5 +253,60 @@ JPA로 MySQL의 `testdb` 테이블과 연결하고, 저장된 데이터를 웹 �
 <div align="center">
     <img src="./screenshot/26.png" width="80%" alt="모집글 삭제 방지">
     <p><em>[추가문제] 삭제 정리 — 신청자가 있는 모집글은 삭제할 수 없음</em></p>
+</div>
+<br>
+## 12주차 · WebSocket 실시간 알림
+
+- **실습** : WebSocket + STOMP 연결, 남은 자리 실시간 갱신, 모집글 쓴 사람에게 개인 알림, 커밋 뒤에 메시지 보내기(이벤트)
+- **추가문제** : 신청 취소도 실시간으로 반영, 내 글에 댓글이 달리면 알림
+
+다른 사람이 신청하면 새로고침 없이 남은 자리와 신청 인원이 바로 바뀝니다. 메시지는 `confirm()` 안에서 바로 보내지 않고 이벤트로 던진 뒤, 트랜잭션이 **커밋된 다음에** `@TransactionalEventListener` 가 보냅니다. 그래서 신청이 롤백되면 "자리가 줄었다"는 잘못된 메시지가 나가지 않습니다. 개인 알림은 `convertAndSendToUser` 로 모집글 쓴 사람에게만 전달되며, 내 글에 내가 신청하거나 댓글을 달 때는 알림을 보내지 않습니다. 댓글 알림은 `CommentService.write()` 에 `@Transactional` 이 있어야 동작합니다.
+
+<div align="center">
+    <img src="./screenshot/27.png" width="80%" alt="실시간 남은 자리와 신청 알림">
+    <p><em>오른쪽(student1)이 신청을 확정하면, 왼쪽(admin) 화면의 남은 자리가 새로고침 없이 4로 줄고 신청 알림이 뜸</em></p>
+</div>
+<br>
+
+<div align="center">
+    <img src="./screenshot/28.png" width="50%" alt="신청 알림">
+    <p><em>모집글 쓴 사람에게 뜨는 신청 알림 — "홍길동님이 '모의 면접 테스트' 에 신청했습니다. (1/5)"</em></p>
+</div>
+<br>
+
+<div align="center">
+    <img src="./screenshot/29.png" width="80%" alt="신청 취소 실시간">
+    <p><em>[추가문제] 신청 취소 — 오른쪽에서 취소하면 왼쪽 화면의 남은 자리가 다시 1로 늘고, 취소 알림(0/1)이 뜸</em></p>
+</div>
+<br>
+
+<div align="center">
+    <img src="./screenshot/30.png" width="80%" alt="댓글 알림">
+    <p><em>[추가문제] 내 글에 댓글이 달리면 글쓴이(왼쪽)에게 "홍길동님이 '테스트' 에 댓글을 남겼습니다." 알림</em></p>
+</div>
+<br>
+
+## 13주차 · 동시성 제어 + 선착순 신청
+
+- **실습** : 신청 API, 30명 동시 신청 실험, 비관적 잠금(`SELECT ... FOR UPDATE`), UNIQUE 제약으로 중복 신청 방지
+- **추가문제** : 여러 모집글을 신청할 때 번호 순서로 잠가 교착 상태(Deadlock) 방지
+
+잠금 없이 30명이 동시에 신청하면 정원보다 많이 신청되고, 신청 인원 숫자와 실제 신청 수가 어긋나며, 교착 상태로 500 오류가 납니다. `findByIdForUpdate` 로 모집글을 잠그고 읽어 한 명씩 차례로 처리하면 정원이 정확히 지켜집니다. 같은 사람이 동시에 여러 번 보내는 중복 신청은 `enrollments` 의 `(member_id, post_id)` UNIQUE 제약이 마지막으로 막고, 위반 예외는 "이미 신청한 모집글입니다" 안내(409)로 바꿉니다. 여러 모집글을 함께 신청할 때는 `TreeSet` 으로 번호 순서를 맞춰 모두 같은 순서로 잠급니다.
+
+<div align="center">
+    <img src="./screenshot/31.png" width="80%" alt="비관적 잠금 결과">
+    <p><em>비관적 잠금 — 정원 5명에 30명이 동시에 신청해도 성공 5 · 거절 25 · 서버 오류 0</em></p>
+</div>
+<br>
+
+<div align="center">
+    <img src="./screenshot/32.png" width="80%" alt="UNIQUE 제약">
+    <p><em>UNIQUE 제약 — user01 혼자 5번 동시에 보내도 1번만 성공하고 나머지는 "이미 신청한 모집글입니다"</em></p>
+</div>
+<br>
+
+<div align="center">
+    <img src="./screenshot/33.png" width="80%" alt="30명 모두 성공">
+    <p><em>[추가문제] 정원 30명 모집글에 30명이 동시에 신청 — 성공 30 · 서버 오류 0</em></p>
 </div>
 <br>
